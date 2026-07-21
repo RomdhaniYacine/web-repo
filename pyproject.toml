@@ -1,0 +1,17 @@
+[project]
+name = "gates"
+version = "0.1.0"
+description = "Dashboard de gates qualité déclenchées sur commit — socle (SAMPLE-GATES-1)"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi",
+  "uvicorn",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "httpx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]

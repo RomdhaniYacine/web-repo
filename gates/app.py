@@ -7,17 +7,27 @@ Invariants (spec-tech SAMPLE-GATES-1) :
 - `GET /status` renvoie `repo`, `db`, `commits`, `version` ; `db == "error"` (jamais une 500)
   si la base est inaccessible ;
 - le `WEBHOOK_SECRET` n'apparaît dans AUCUNE réponse.
+
+Invariants (spec-tech SAMPLE-GATES-2) — endpoint `POST /webhook` :
+- signature vérifiée sur le CORPS BRUT (`await request.body()`), AVANT tout parse JSON ;
+- ordre : 401 (signature) -> aiguillage événement -> 400 (JSON) -> 204 (repo/commit) -> 202/200 ;
+- seul le head_commit est enregistré, idempotent (202 nouveau / 200 déjà présent) ;
+- le WEBHOOK_SECRET n'apparaît dans AUCUNE réponse.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 
 from .config import Config, ConfigError
-from .db import connect, count_commits, init_schema
+from .db import connect, count_commits, init_schema, insert_commit
 from .version import __version__
+from .webhook import parse_push, repo_matches, verify_signature
 
 
 def create_app(config: Config | None = None) -> FastAPI:
@@ -49,6 +59,49 @@ def create_app(config: Config | None = None) -> FastAPI:
             "commits": commits,
             "version": __version__,
         }
+
+    @app.post("/webhook")
+    async def webhook(request: Request) -> Response:
+        # 1. Signature vérifiée sur le CORPS BRUT, avant tout parse (401 avant 400).
+        body = await request.body()
+        if not verify_signature(cfg.webhook_secret, body, request.headers.get("X-Hub-Signature-256")):
+            return JSONResponse({"error": "invalid signature"}, status_code=401)
+
+        # 2. Aiguillage par type d'événement : ping -> 200, non-push -> 204.
+        event = request.headers.get("X-GitHub-Event", "")
+        if event == "ping":
+            return JSONResponse({"status": "pong"}, status_code=200)
+        if event != "push":
+            return Response(status_code=204)
+
+        # 3. Parse JSON du corps brut (400 si malformé).
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            return JSONResponse({"error": "invalid payload"}, status_code=400)
+
+        # 4. Filtre repo surveillé, puis head_commit (204 si hors périmètre / rien à enregistrer).
+        if not isinstance(payload, dict) or not repo_matches(cfg.repo_url, payload):
+            return Response(status_code=204)
+        commit = parse_push(payload)
+        if commit is None:
+            return Response(status_code=204)
+
+        # 5. Enregistrement idempotent : 202 (nouveau) / 200 (déjà présent), statut inchangé.
+        with closing(connect(cfg.db_path)) as conn:
+            inserted = insert_commit(
+                conn,
+                sha=commit.sha,
+                repo=commit.repo,
+                ref=commit.ref,
+                author=commit.author,
+                message=commit.message,
+                received_at=datetime.now(timezone.utc).isoformat(),
+            )
+        return JSONResponse(
+            {"sha": commit.sha, "status": "pending"},
+            status_code=202 if inserted else 200,
+        )
 
     return app
 

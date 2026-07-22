@@ -60,6 +60,60 @@ def get_commit(conn: sqlite3.Connection, sha: str) -> sqlite3.Row | None:
     return conn.execute('SELECT * FROM "commit" WHERE sha = ?', (sha,)).fetchone()
 
 
+def set_commit_status(conn: sqlite3.Connection, sha: str, status: str) -> None:
+    """Met à jour le verdict agrégé d'un commit (`pending` -> `pass`/`fail`)."""
+    conn.execute('UPDATE "commit" SET status = ? WHERE sha = ?', (status, sha))
+    conn.commit()
+
+
+def create_gate_run(conn: sqlite3.Connection, commit_sha: str, gate: str, started_at: str) -> int:
+    """Ouvre un run de gate (verdict NULL tant que non terminé) ; renvoie son id."""
+    cur = conn.execute(
+        "INSERT INTO gate_run(commit_sha, gate, started_at) VALUES (?, ?, ?)",
+        (commit_sha, gate, started_at),
+    )
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def finish_gate_run(
+    conn: sqlite3.Connection,
+    gate_run_id: int,
+    *,
+    verdict: str,
+    exit_code: int | None,
+    finished_at: str,
+) -> None:
+    """Clôt un run de gate avec son verdict, son code de sortie et l'horodatage de fin."""
+    conn.execute(
+        "UPDATE gate_run SET verdict = ?, exit_code = ?, finished_at = ? WHERE id = ?",
+        (verdict, exit_code, finished_at, gate_run_id),
+    )
+    conn.commit()
+
+
+def save_gate_log(conn: sqlite3.Connection, gate_run_id: int, content: str) -> None:
+    """Persiste les logs (déjà tronqués en amont) d'un run de gate (1 ligne par run)."""
+    conn.execute(
+        "INSERT OR REPLACE INTO gate_log(gate_run_id, content) VALUES (?, ?)",
+        (gate_run_id, content),
+    )
+    conn.commit()
+
+
+def list_gate_runs(conn: sqlite3.Connection, commit_sha: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM gate_run WHERE commit_sha = ? ORDER BY id", (commit_sha,)
+    ).fetchall()
+
+
+def get_gate_log(conn: sqlite3.Connection, gate_run_id: int) -> str | None:
+    row = conn.execute(
+        "SELECT content FROM gate_log WHERE gate_run_id = ?", (gate_run_id,)
+    ).fetchone()
+    return None if row is None else row["content"]
+
+
 def table_names(conn: sqlite3.Connection) -> set[str]:
     rows = conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'"

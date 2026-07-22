@@ -20,6 +20,15 @@ _SECRET = "SENTINEL-SECRET-do-not-leak-42"
 _REPO = "https://github.com/acme/watched"
 
 
+@pytest.fixture(autouse=True)
+def _no_bg_gate(monkeypatch):
+    """Neutralise le runner GATES-3 (BackgroundTask) : ces tests portent sur le webhook seul.
+
+    Sans ça, le trigger tenterait un `git clone` réel et ferait passer le commit à `fail`
+    avant l'assertion — le runner a ses propres tests (test_runner.py)."""
+    monkeypatch.setattr("gates.app.run_gates_bg", lambda cfg, sha: None)
+
+
 @pytest.fixture()
 def ctx(tmp_path):
     db = str(tmp_path / "gates.db")

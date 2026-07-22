@@ -13,6 +13,10 @@ Invariants (spec-tech SAMPLE-GATES-2) — endpoint `POST /webhook` :
 - ordre : 401 (signature) -> aiguillage événement -> 400 (JSON) -> 204 (repo/commit) -> 202/200 ;
 - seul le head_commit est enregistré, idempotent (202 nouveau / 200 déjà présent) ;
 - le WEBHOOK_SECRET n'apparaît dans AUCUNE réponse.
+
+Invariants (spec-tech SAMPLE-GATES-3) — déclenchement du runner :
+- la gate tourne en BackgroundTask APRÈS la réponse ; planifiée UNIQUEMENT sur 202 (commit
+  nouvellement inséré) -> pas de double exécution sur redelivery (200).
 """
 from __future__ import annotations
 
@@ -23,9 +27,11 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
+from starlette.background import BackgroundTask
 
 from .config import Config, ConfigError
 from .db import connect, count_commits, init_schema, insert_commit
+from .runner import run_gates_bg
 from .version import __version__
 from .webhook import parse_push, repo_matches, verify_signature
 
@@ -98,9 +104,13 @@ def create_app(config: Config | None = None) -> FastAPI:
                 message=commit.message,
                 received_at=datetime.now(timezone.utc).isoformat(),
             )
+        # 6. GATES-3 : sur un commit NOUVEAU (202), planifie la gate en tâche de fond (après la
+        #    réponse). Sur redelivery (200), aucun trigger -> pas de double exécution.
+        background = BackgroundTask(run_gates_bg, cfg, commit.sha) if inserted else None
         return JSONResponse(
             {"sha": commit.sha, "status": "pending"},
             status_code=202 if inserted else 200,
+            background=background,
         )
 
     return app

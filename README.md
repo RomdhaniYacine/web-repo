@@ -1,9 +1,19 @@
-# gates — socle + webhook (SAMPLE-GATES-1, -2)
+# gates — socle + webhook + runner (SAMPLE-GATES-1, -2, -3)
 
 Web app « gates » : app FastAPI qui démarre, lit sa config depuis l'environnement (fail-fast),
 initialise une base SQLite (tables `commit`, `gate_run`, `gate_log`) et expose `GET /health`,
-`GET /status` et **`POST /webhook`** (réception des push GitHub). Le runner de gates et le
-dashboard viennent dans les stories suivantes de l'épic.
+`GET /status` et **`POST /webhook`** (réception des push GitHub). À chaque nouveau commit reçu,
+un **runner** exécute la gate `tests` en subprocess et calcule un verdict `pass`/`fail`. Le
+dashboard vient dans la story suivante de l'épic.
+
+## Runner de gates (SAMPLE-GATES-3)
+
+Sur un commit **nouvellement reçu** (webhook → `202`), une **tâche de fond** récupère le code du
+commit (git checkout du SHA), lance la gate `tests` **en subprocess** (borné par timeout), capture
+les logs (stdout+stderr, tronqués), en déduit un verdict par gate (`gate_run`/`gate_log`) et met à
+jour `commit.status` (`pending` → `pass`/`fail`, `pass` ssi toutes les gates passent). Toute erreur
+d'infra (checkout/timeout) → `fail`. La commande vient de la **config** (`GATE_TESTS_CMD`), jamais
+du commit. Une redelivery (webhook `200`) ne relance pas la gate.
 
 ## Endpoint `POST /webhook` (SAMPLE-GATES-2)
 
@@ -32,6 +42,9 @@ n'est jamais exposé dans une réponse.
 | `WEBHOOK_SECRET` | ✅ | secret partagé du webhook | — |
 | `DB_PATH` | ❌ | chemin du fichier SQLite | `./gates.db` |
 | `HOST` / `PORT` | ❌ | bind HTTP | `127.0.0.1` / `8080` |
+| `GATE_TESTS_CMD` | ❌ | commande de la gate `tests` (subprocess) | `npm test` |
+| `GATE_TIMEOUT_SECONDS` | ❌ | timeout d'une gate (au-delà → `fail`) | `300` |
+| `GATE_LOG_MAX_BYTES` | ❌ | taille max des logs persistés (tronqués au-delà) | `65536` |
 
 Si `REPO_URL` ou `WEBHOOK_SECRET` manque, l'app **refuse de démarrer** (code de sortie non-zéro,
 message listant ce qui manque).

@@ -1,10 +1,26 @@
-# gates — socle + webhook + runner (SAMPLE-GATES-1, -2, -3)
+# gates — socle + webhook + runner + dashboard (SAMPLE-GATES-1..4)
 
 Web app « gates » : app FastAPI qui démarre, lit sa config depuis l'environnement (fail-fast),
 initialise une base SQLite (tables `commit`, `gate_run`, `gate_log`) et expose `GET /health`,
 `GET /status` et **`POST /webhook`** (réception des push GitHub). À chaque nouveau commit reçu,
-un **runner** exécute la gate `tests` en subprocess et calcule un verdict `pass`/`fail`. Le
-dashboard vient dans la story suivante de l'épic.
+un **runner** exécute la gate `tests` en subprocess et calcule un verdict `pass`/`fail`. Un
+**dashboard** HTML (protégé par auth simple) affiche les commits et le détail des logs.
+
+## Dashboard + auth (SAMPLE-GATES-4)
+
+Pages HTML rendues côté serveur, protégées par une **auth simple** (formulaire de login + cookie
+de session signé) :
+
+| Route | Accès | Rôle |
+|---|---|---|
+| `GET /login`, `POST /login` | public | formulaire ; `POST` pose le cookie de session (303) ou renvoie 401 |
+| `GET /logout` | — | invalide la session, redirige vers `/login` |
+| `GET /` | **auth** | liste des commits (sha, repo, ref, author, verdict, date), récent → ancien |
+| `GET /commits/{sha}` | **auth** | détail : gates (verdict/exit_code) + logs ; `404` si inconnu |
+
+Sans session valide → redirection vers `/login`. `/health`, `/webhook`, `/status` restent
+**publics**. Tout contenu dynamique est échappé (anti-XSS) ; le cookie est `HttpOnly`/`SameSite` ;
+aucun secret n'apparaît dans les pages.
 
 ## Runner de gates (SAMPLE-GATES-3)
 
@@ -45,9 +61,13 @@ n'est jamais exposé dans une réponse.
 | `GATE_TESTS_CMD` | ❌ | commande de la gate `tests` (subprocess) | `npm test` |
 | `GATE_TIMEOUT_SECONDS` | ❌ | timeout d'une gate (au-delà → `fail`) | `300` |
 | `GATE_LOG_MAX_BYTES` | ❌ | taille max des logs persistés (tronqués au-delà) | `65536` |
+| `DASHBOARD_USER` | ✅ | identifiant du dashboard (auth simple) | — |
+| `DASHBOARD_PASSWORD` | ✅ | mot de passe du dashboard | — |
+| `SESSION_SECRET` | ❌ | clé de signature du cookie de session (sinon aléatoire par process) | aléatoire |
 
-Si `REPO_URL` ou `WEBHOOK_SECRET` manque, l'app **refuse de démarrer** (code de sortie non-zéro,
-message listant ce qui manque).
+Si une variable **obligatoire** (`REPO_URL`, `WEBHOOK_SECRET`, `DASHBOARD_USER`,
+`DASHBOARD_PASSWORD`) manque, l'app **refuse de démarrer** (code de sortie non-zéro, message
+listant ce qui manque).
 
 ## Démarrer
 

@@ -12,8 +12,12 @@ from gates.config import DEFAULT_DB_PATH, Config, ConfigError
 _REPO_ROOT = Path(__file__).parents[1]
 
 
+# Identifiants dashboard requis depuis GATES-4 (REQUIRED étendu) — inclus dans les cas nominaux.
+_CREDS = {"DASHBOARD_USER": "admin", "DASHBOARD_PASSWORD": "pw"}
+
+
 def test_from_env_ok_defaults_db_path():  # AC1
-    cfg = Config.from_env({"REPO_URL": "https://github.com/acme/x", "WEBHOOK_SECRET": "s"})
+    cfg = Config.from_env({"REPO_URL": "https://github.com/acme/x", "WEBHOOK_SECRET": "s", **_CREDS})
     assert cfg.repo_url == "https://github.com/acme/x"
     assert cfg.webhook_secret == "s"
     assert cfg.db_path == DEFAULT_DB_PATH
@@ -21,7 +25,7 @@ def test_from_env_ok_defaults_db_path():  # AC1
 
 def test_from_env_custom_db_path():  # AC1
     cfg = Config.from_env(
-        {"REPO_URL": "u", "WEBHOOK_SECRET": "s", "DB_PATH": "/tmp/x.db"}
+        {"REPO_URL": "u", "WEBHOOK_SECRET": "s", "DB_PATH": "/tmp/x.db", **_CREDS}
     )
     assert cfg.db_path == "/tmp/x.db"
 

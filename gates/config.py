@@ -8,11 +8,13 @@ Invariants (spec-tech SAMPLE-GATES-1) :
 from __future__ import annotations
 
 import os
+import secrets
 from dataclasses import dataclass
 from typing import Mapping
 
 #: Variables d'environnement obligatoires (absence/vide -> refus de démarrer).
-REQUIRED: tuple[str, ...] = ("REPO_URL", "WEBHOOK_SECRET")
+#: GATES-4 ajoute les identifiants du dashboard (auth simple) -> fail-fast si absents.
+REQUIRED: tuple[str, ...] = ("REPO_URL", "WEBHOOK_SECRET", "DASHBOARD_USER", "DASHBOARD_PASSWORD")
 #: Chemin SQLite par défaut si `DB_PATH` n'est pas fourni.
 DEFAULT_DB_PATH = "./gates.db"
 #: Réglages OPTIONNELS du runner de gates (SAMPLE-GATES-3) — défaut si absent (jamais fail-fast).
@@ -33,12 +35,17 @@ class Config:
     gate_tests_cmd: str = DEFAULT_GATE_TESTS_CMD
     gate_timeout_seconds: int = DEFAULT_GATE_TIMEOUT_SECONDS
     gate_log_max_bytes: int = DEFAULT_GATE_LOG_MAX_BYTES
+    # Auth dashboard (GATES-4). Défauts vides pour ne pas casser la construction directe en test ;
+    # `from_env` impose leur présence (REQUIRED). `session_secret` signe le cookie de session.
+    dashboard_user: str = ""
+    dashboard_password: str = ""
+    session_secret: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Config":
         env = os.environ if env is None else env
         # Fail-fast : on collecte TOUT ce qui manque avant de lever une seule erreur.
-        # NB: seules REQUIRED sont obligatoires ; les réglages de gate ont un défaut.
+        # NB: seules REQUIRED sont obligatoires ; les réglages de gate/session ont un défaut.
         missing = [k for k in REQUIRED if not (env.get(k) or "").strip()]
         if missing:
             raise ConfigError("config manquante: " + ", ".join(missing))
@@ -49,4 +56,8 @@ class Config:
             gate_tests_cmd=(env.get("GATE_TESTS_CMD") or DEFAULT_GATE_TESTS_CMD),
             gate_timeout_seconds=int(env.get("GATE_TIMEOUT_SECONDS") or DEFAULT_GATE_TIMEOUT_SECONDS),
             gate_log_max_bytes=int(env.get("GATE_LOG_MAX_BYTES") or DEFAULT_GATE_LOG_MAX_BYTES),
+            dashboard_user=env["DASHBOARD_USER"],
+            dashboard_password=env["DASHBOARD_PASSWORD"],
+            # Optionnel : sinon clé aléatoire par process (les sessions ne survivent pas au redémarrage).
+            session_secret=(env.get("SESSION_SECRET") or secrets.token_hex(32)),
         )

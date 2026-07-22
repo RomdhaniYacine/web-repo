@@ -60,6 +60,11 @@ def get_commit(conn: sqlite3.Connection, sha: str) -> sqlite3.Row | None:
     return conn.execute('SELECT * FROM "commit" WHERE sha = ?', (sha,)).fetchone()
 
 
+def list_commits(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Tous les commits, du plus récent au plus ancien (pour le dashboard)."""
+    return conn.execute('SELECT * FROM "commit" ORDER BY received_at DESC').fetchall()
+
+
 def set_commit_status(conn: sqlite3.Connection, sha: str, status: str) -> None:
     """Met à jour le verdict agrégé d'un commit (`pending` -> `pass`/`fail`)."""
     conn.execute('UPDATE "commit" SET status = ? WHERE sha = ?', (status, sha))

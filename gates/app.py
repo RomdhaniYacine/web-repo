@@ -30,6 +30,7 @@ from fastapi.responses import JSONResponse
 from starlette.background import BackgroundTask
 
 from .config import Config, ConfigError
+from .dashboard import register_dashboard
 from .db import connect, count_commits, init_schema, insert_commit
 from .runner import run_gates_bg
 from .version import __version__
@@ -112,6 +113,9 @@ def create_app(config: Config | None = None) -> FastAPI:
             status_code=202 if inserted else 200,
             background=background,
         )
+
+    # GATES-4 : dashboard HTML + auth simple (routes /login, /logout, /, /commits/{sha}).
+    register_dashboard(app, cfg)
 
     return app
 

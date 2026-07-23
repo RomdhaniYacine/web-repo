@@ -59,8 +59,18 @@ def _truncate(text: str, max_bytes: int) -> str:
 
 
 def _gates(cfg: Config) -> list[tuple[str, str]]:
-    """Registre des gates (nom, commande). MVP : `tests`. GATES-5 en ajoutera (lint, build)."""
-    return [("tests", cfg.gate_tests_cmd)]
+    """Registre des gates (nom, commande), ordre déterministe.
+
+    `tests` est toujours présente ; `lint`/`build` (SAMPLE-GATES-5) ne sont ajoutées que si leur
+    commande est configurée. Ajouter une gate = une entrée ici + un champ de config — le moteur
+    `run_gates` (boucle, agrégat, timeout, logs) reste inchangé.
+    """
+    gates = [("tests", cfg.gate_tests_cmd)]
+    if cfg.gate_lint_cmd:
+        gates.append(("lint", cfg.gate_lint_cmd))
+    if cfg.gate_build_cmd:
+        gates.append(("build", cfg.gate_build_cmd))
+    return gates
 
 
 def _run_one_gate(conn, sha: str, gate: str, cmd: str, workdir: str, cfg: Config) -> str:

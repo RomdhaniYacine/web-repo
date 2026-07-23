@@ -31,6 +31,11 @@ jour `commit.status` (`pending` → `pass`/`fail`, `pass` ssi toutes les gates p
 d'infra (checkout/timeout) → `fail`. La commande vient de la **config** (`GATE_TESTS_CMD`), jamais
 du commit. Une redelivery (webhook `200`) ne relance pas la gate.
 
+Le socle est **extensible** (SAMPLE-GATES-5) : outre `tests` (toujours active), les gates `lint`
+et `build` s'exécutent dès que `GATE_LINT_CMD` / `GATE_BUILD_CMD` sont fournies. Toutes les gates
+configurées tournent (pas de court-circuit) ; le verdict agrégé du commit est `pass` **ssi toutes**
+passent. Ajouter une gate = une entrée de config, sans toucher au moteur.
+
 ## Endpoint `POST /webhook` (SAMPLE-GATES-2)
 
 Reçoit les push GitHub du repo surveillé, **vérifie la signature** puis enregistre le commit de
@@ -61,6 +66,8 @@ n'est jamais exposé dans une réponse.
 | `GATE_TESTS_CMD` | ❌ | commande de la gate `tests` (subprocess) | `npm test` |
 | `GATE_TIMEOUT_SECONDS` | ❌ | timeout d'une gate (au-delà → `fail`) | `300` |
 | `GATE_LOG_MAX_BYTES` | ❌ | taille max des logs persistés (tronqués au-delà) | `65536` |
+| `GATE_LINT_CMD` | ❌ | commande de la gate `lint` (gate absente si non fournie) | — |
+| `GATE_BUILD_CMD` | ❌ | commande de la gate `build` (gate absente si non fournie) | — |
 | `DASHBOARD_USER` | ✅ | identifiant du dashboard (auth simple) | — |
 | `DASHBOARD_PASSWORD` | ✅ | mot de passe du dashboard | — |
 | `SESSION_SECRET` | ❌ | clé de signature du cookie de session (sinon aléatoire par process) | aléatoire |

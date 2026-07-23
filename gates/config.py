@@ -35,6 +35,9 @@ class Config:
     gate_tests_cmd: str = DEFAULT_GATE_TESTS_CMD
     gate_timeout_seconds: int = DEFAULT_GATE_TIMEOUT_SECONDS
     gate_log_max_bytes: int = DEFAULT_GATE_LOG_MAX_BYTES
+    # Gates optionnelles (SAMPLE-GATES-5) : exécutées seulement si la commande est fournie (vide -> absente).
+    gate_lint_cmd: str = ""
+    gate_build_cmd: str = ""
     # Auth dashboard (GATES-4). Défauts vides pour ne pas casser la construction directe en test ;
     # `from_env` impose leur présence (REQUIRED). `session_secret` signe le cookie de session.
     dashboard_user: str = ""
@@ -56,6 +59,8 @@ class Config:
             gate_tests_cmd=(env.get("GATE_TESTS_CMD") or DEFAULT_GATE_TESTS_CMD),
             gate_timeout_seconds=int(env.get("GATE_TIMEOUT_SECONDS") or DEFAULT_GATE_TIMEOUT_SECONDS),
             gate_log_max_bytes=int(env.get("GATE_LOG_MAX_BYTES") or DEFAULT_GATE_LOG_MAX_BYTES),
+            gate_lint_cmd=(env.get("GATE_LINT_CMD") or ""),
+            gate_build_cmd=(env.get("GATE_BUILD_CMD") or ""),
             dashboard_user=env["DASHBOARD_USER"],
             dashboard_password=env["DASHBOARD_PASSWORD"],
             # Optionnel : sinon clé aléatoire par process (les sessions ne survivent pas au redémarrage).
